@@ -56,12 +56,21 @@ const createTask = async (req, res) => {
     }
 };
 
-// Get All Tasks Controller
+// Get All Tasks Controlle
 const getTasks = async (req, res) => {
     try {
+        const { search } = req.query;
+
         const tasks = await prisma.task.findMany({
             where: {
-                userId: req.user.userId
+                userId: req.user.userId,
+
+                ...(search && {
+                    title: {
+                        contains: search,
+                        mode: "insensitive"
+                    }
+                })
             },
             include: {
                 category: true
