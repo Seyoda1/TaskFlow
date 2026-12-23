@@ -57,9 +57,28 @@ const createTask = async (req, res) => {
 };
 
 // Get All Tasks Controlle
+
 const getTasks = async (req, res) => {
     try {
-        const { search } = req.query;
+        const { search, status, priority } = req.query;
+
+        // Allowed values
+        const allowedStatuses = ["TODO", "IN_PROGRESS", "DONE"];
+        const allowedPriorities = ["LOW", "MEDIUM", "HIGH"];
+
+        // Validate status
+        if (status && !allowedStatuses.includes(status)) {
+            return res.status(400).json({
+                message: "Invalid status value"
+            });
+        }
+
+        // Validate priority
+        if (priority && !allowedPriorities.includes(priority)) {
+            return res.status(400).json({
+                message: "Invalid priority value"
+            });
+        }
 
         const tasks = await prisma.task.findMany({
             where: {
@@ -70,7 +89,11 @@ const getTasks = async (req, res) => {
                         contains: search,
                         mode: "insensitive"
                     }
-                })
+                }),
+
+                ...(status && { status }),
+
+                ...(priority && { priority })
             },
             include: {
                 category: true
