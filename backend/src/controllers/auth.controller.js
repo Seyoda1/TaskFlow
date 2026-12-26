@@ -47,13 +47,23 @@ const register = async (req, res) => {
         const hashedPassword = await bcrypt.hash(password, 10);
 
         // Create new user
-        const user = await prisma.user.create({
-            data: {
-                name,
-                email,
-                password: hashedPassword
+        let user;
+        try {
+            user = await prisma.user.create({
+                data: {
+                    name,
+                    email,
+                    password: hashedPassword
+                }
+            });
+        } catch (error) {
+            if (error?.code === "P2002") {
+                return res.status(409).json({
+                    message: "Email already exists"
+                });
             }
-        });
+            throw error;
+        }
 
         // Return response without password
         res.status(201).json({

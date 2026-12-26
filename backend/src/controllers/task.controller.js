@@ -96,19 +96,21 @@ const getTasks = async (req, res) => {
     try {
         const { search, status, priority } = req.query;
 
-        // Allowed values
-        const allowedStatuses = ["TODO", "IN_PROGRESS", "DONE"];
-        const allowedPriorities = ["LOW", "MEDIUM", "HIGH"];
+        if (search !== undefined && typeof search !== "string") {
+            return res.status(400).json({
+                message: "Invalid search value"
+            });
+        }
 
         // Validate status
-        if (status && !allowedStatuses.includes(status)) {
+        if (status && !isValidStatus(status)) {
             return res.status(400).json({
                 message: "Invalid status value"
             });
         }
 
         // Validate priority
-        if (priority && !allowedPriorities.includes(priority)) {
+        if (priority && !isValidPriority(priority)) {
             return res.status(400).json({
                 message: "Invalid priority value"
             });
