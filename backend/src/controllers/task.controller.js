@@ -117,11 +117,27 @@ const getTasks = async (req, res) => {
     }
 };
 
+// Accept ISO dates and timestamps, checking the calendar date as well.
+const isValidDueDate = (value) => {
+    if (typeof value !== "string") return false;
+
+    const match = /^(\d{4})-(\d{2})-(\d{2})(?:T(\d{2}):(\d{2})(?::(\d{2})(?:\.\d+)?)?(?:Z|[+-]\d{2}:\d{2})?)?$/.exec(value);
+    if (!match) return false;
+
+    const [, year, month, day, hour, minute, second] = match.map(Number);
+    const leapYear = year % 4 === 0 && (year % 100 !== 0 || year % 400 === 0);
+    const daysInMonth = [31, leapYear ? 29 : 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
+    if (month < 1 || month > 12 || day < 1 || day > daysInMonth[month - 1]) return false;
+    if (hour > 23 || minute > 59 || second > 59) return false;
+
+    return !Number.isNaN(new Date(value).getTime());
+};
+
 // Update Task Controller
 const updateTask = async (req, res) => {
     try {
         const { id } = req.params;
-        const { title, description, status, priority, dueDate } = req.body;
+        const { title, description, status, priority, dueDate, categoryId } = req.body;
 
         // Check if task exists and belongs to user
         const existingTask = await prisma.task.findFirst({
@@ -137,15 +153,45 @@ const updateTask = async (req, res) => {
             });
         }
 
+        if (dueDate !== undefined && dueDate !== null && !isValidDueDate(dueDate)) {
+            return res.status(400).json({
+                message: "Invalid due date"
+            });
+        }
+
+        if (categoryId !== undefined && categoryId !== null) {
+            if (typeof categoryId !== "string" || !categoryId.trim()) {
+                return res.status(400).json({
+                    message: "Invalid category ID"
+                });
+            }
+
+            const category = await prisma.category.findFirst({
+                where: {
+                    id: categoryId,
+                    userId: req.user.userId
+                }
+            });
+
+            if (!category) {
+                return res.status(404).json({
+                    message: "Category not found"
+                });
+            }
+        }
+
         // Update task
         const updatedTask = await prisma.task.update({
-            where: { id },
+            where: { id, userId: req.user.userId },
             data: {
                 title,
                 description,
                 status,
                 priority,
-                dueDate: dueDate ? new Date(dueDate) : null
+                ...(dueDate !== undefined && {
+                    dueDate: dueDate === null ? null : new Date(dueDate)
+                }),
+                ...(categoryId !== undefined && { categoryId })
             }
         });
 
