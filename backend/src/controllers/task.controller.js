@@ -1,14 +1,48 @@
 const prisma = require("../config/database");
 
+const isValidPriority = (value) => ["LOW", "MEDIUM", "HIGH"].includes(value);
+const isValidStatus = (value) => ["TODO", "IN_PROGRESS", "DONE"].includes(value);
+
 // Create Task Controller
 const createTask = async (req, res) => {
     try {
+        if (!req.body || typeof req.body !== "object" || Array.isArray(req.body)) {
+            return res.status(400).json({
+                message: "Invalid request body"
+            });
+        }
+
         const { title, description, priority, dueDate, categoryId } = req.body;
 
         // Check title
-        if (!title || !title.trim()) {
+        if (typeof title !== "string" || !title.trim()) {
             return res.status(400).json({
                 message: "Task title is required"
+            });
+        }
+
+        if (description !== undefined && typeof description !== "string") {
+            return res.status(400).json({
+                message: "Invalid description"
+            });
+        }
+
+        if (priority !== undefined && !isValidPriority(priority)) {
+            return res.status(400).json({
+                message: "Invalid priority value"
+            });
+        }
+
+        if (dueDate !== undefined && dueDate !== null && !isValidDueDate(dueDate)) {
+            return res.status(400).json({
+                message: "Invalid due date"
+            });
+        }
+
+        if (categoryId !== undefined && categoryId !== null &&
+            (typeof categoryId !== "string" || !categoryId.trim())) {
+            return res.status(400).json({
+                message: "Invalid category ID"
             });
         }
 
@@ -137,6 +171,12 @@ const isValidDueDate = (value) => {
 const updateTask = async (req, res) => {
     try {
         const { id } = req.params;
+        if (!req.body || typeof req.body !== "object" || Array.isArray(req.body)) {
+            return res.status(400).json({
+                message: "Invalid request body"
+            });
+        }
+
         const { title, description, status, priority, dueDate, categoryId } = req.body;
 
         // Check if task exists and belongs to user
@@ -150,6 +190,30 @@ const updateTask = async (req, res) => {
         if (!existingTask) {
             return res.status(404).json({
                 message: "Task not found"
+            });
+        }
+
+        if (title !== undefined && (typeof title !== "string" || !title.trim())) {
+            return res.status(400).json({
+                message: "Task title is required"
+            });
+        }
+
+        if (description !== undefined && description !== null && typeof description !== "string") {
+            return res.status(400).json({
+                message: "Invalid description"
+            });
+        }
+
+        if (status !== undefined && !isValidStatus(status)) {
+            return res.status(400).json({
+                message: "Invalid status value"
+            });
+        }
+
+        if (priority !== undefined && !isValidPriority(priority)) {
+            return res.status(400).json({
+                message: "Invalid priority value"
             });
         }
 
@@ -184,7 +248,7 @@ const updateTask = async (req, res) => {
         const updatedTask = await prisma.task.update({
             where: { id, userId: req.user.userId },
             data: {
-                title,
+                title: title === undefined ? undefined : title.trim(),
                 description,
                 status,
                 priority,
