@@ -2,9 +2,10 @@
 
 **Organize Your Tasks. Manage Your Time. Achieve More.**
 
-TaskFlow is a full-stack task management application that helps users
-organize tasks, manage priorities, group work into categories, and track
-task progress.
+TaskFlow is a task management project with an implemented backend REST API
+for authentication, tasks, and categories. The initial React frontend
+provides login and registration pages. The dashboard and frontend task
+and category management remain to be built.
 
 The project is being developed with React, TypeScript, Node.js, Express,
 PostgreSQL, and Prisma. It focuses on building a practical task
@@ -71,31 +72,29 @@ focuses on the backend and the initial authentication pages.
 
 ### Backend
 
--   User registration and login APIs.
--   Password hashing using bcryptjs.
--   JWT-based authentication.
--   Protected API routes.
--   Task CRUD operations.
--   Category CRUD operations.
--   Task priorities: Low, Medium, and High.
--   Task statuses: To Do, In Progress, and Done.
--   User-specific tasks and categories.
--   Task search.
--   Task filtering by status and priority.
--   PostgreSQL integration using Prisma ORM.
+-   Registration and login APIs with input validation and bcryptjs password
+    hashing. Registration requires at least 8 Unicode characters and at
+    most 72 UTF-8 bytes for the password. Duplicate emails return `409`.
+-   JWT authentication with identity claim validation and protected routes.
+-   User-scoped task and category CRUD using PostgreSQL and Prisma.
+-   Task input and due-date validation, descriptions, priorities
+    (`LOW`, `MEDIUM`, `HIGH`), and statuses (`TODO`, `IN_PROGRESS`, `DONE`).
+-   Task PATCH preserves omitted fields. Send `null` for `dueDate` or
+    `categoryId` to clear it. Categories can be assigned, reassigned, or removed.
+-   Case-insensitive partial title search and filtering by status and priority.
+-   Category name and color validation.
 
 ### Frontend
 
--   React and TypeScript setup.
--   Login page.
--   Registration page.
--   Navigation between login and registration.
--   API service for sending requests to the backend.
--   Authentication service for login and registration requests.
--   Frontend-to-backend connection test.
+-   React, TypeScript, Vite, and React Router setup.
+-   Login and registration forms with navigation, loading states, and errors.
+-   API and authentication services wire the forms to the backend endpoints.
 
-The login and registration forms are connected to the backend in code,
-but end-to-end testing through the browser is still pending.
+Token persistence, session restoration, logout, protected routes, and the
+dashboard are not yet implemented. Task and category management are
+currently available through the API. Browser end-to-end verification remains
+pending. The registration form's minimum password length still needs alignment
+with the backend policy.
 
 ## Project Structure
 
@@ -118,7 +117,14 @@ TaskFlow/
 │   ├── public/
 │   ├── src/
 │   │   ├── pages/
-│   │   └── services/
+│   │   │   ├── Login.tsx
+│   │   │   └── Register.tsx
+│   │   ├── services/
+│   │   │   ├── api.ts
+│   │   │   └── auth.service.ts
+│   │   ├── App.tsx
+│   │   └── main.tsx
+│   ├── vite.config.ts
 │   └── package.json
 └── README.md
 ```
@@ -141,6 +147,8 @@ cd TaskFlow
 
 ### 2. Set Up the Backend
 
+From the repository root, run the following commands.
+
 ``` bash
 cd backend
 npm install
@@ -162,7 +170,7 @@ a secure JWT secret. Do not commit the `.env` file or share its values.
 
 ### 4. Set Up the Database
 
-Run the Prisma commands:
+From the `backend` directory, run the Prisma commands:
 
 ``` bash
 npx prisma migrate deploy
@@ -188,7 +196,7 @@ http://localhost:3000
 
 ### 6. Configure and Start the Frontend
 
-Open a second terminal and move to the frontend directory:
+Open a second terminal at the repository root and move to the frontend directory:
 
 ``` bash
 cd frontend
@@ -215,6 +223,18 @@ http://localhost:5173
 
 Keep both development servers running while using the application.
 
+### Frontend Commands
+
+From the `frontend` directory, the following commands are also available.
+
+``` bash
+npm run build
+npm run lint
+npm run preview
+```
+
+Preview serves the built frontend locally. Build it first with `npm run build`.
+
 ## API Endpoints
 
 All endpoints are relative to the backend base URL:
@@ -231,6 +251,21 @@ http://localhost:3000
   POST     `/api/auth/login`      Log in an existing user
   GET      `/api/auth/me`         Protected authentication test endpoint
 
+Registration accepts a JSON body such as
+
+``` json
+{
+  "name": "Example User",
+  "email": "user@example.com",
+  "password": "ExamplePassword123"
+}
+```
+
+Registration returns `201` on success, `400` for invalid input, and `409` for
+an existing email. Login accepts `email` and `password` and returns `200`
+with a token and user details on success, `400` for malformed input, or `401`
+for incorrect credentials. `/api/auth/me` returns the verified token payload.
+
 ### Tasks
 
   Method   Endpoint           Description
@@ -240,7 +275,44 @@ http://localhost:3000
   PATCH    `/api/tasks/:id`   Update a task
   DELETE   `/api/tasks/:id`   Delete a task
 
-The tasks API also supports search and filtering by status and priority.
+New tasks default to `TODO`. The create endpoint ignores a client-supplied
+`status`; use PATCH to change it after creation.
+
+The tasks API supports case-insensitive partial title search and filtering:
+
+``` text
+GET /api/tasks?search=report
+GET /api/tasks?status=IN_PROGRESS
+GET /api/tasks?search=report&status=TODO&priority=HIGH
+```
+
+Status values are `TODO`, `IN_PROGRESS`, and `DONE`. Priority values are
+`LOW`, `MEDIUM`, and `HIGH`. Empty query values do not filter results.
+Invalid search types and unsupported nonempty filter values return `400`.
+
+Task PATCH accepts partial updates. Omitted fields remain unchanged. For
+example, change the status or assign a category with
+
+``` json
+{ "status": "DONE" }
+```
+
+``` json
+{ "categoryId": "CATEGORY_ID" }
+```
+
+To clear the task description, send `{"description": null}`.
+
+To clear a due date and category association explicitly, send
+
+``` json
+{ "dueDate": null, "categoryId": null }
+```
+
+Supplied due dates must be valid ISO date or timestamp strings. Category IDs
+must refer to the authenticated user's categories. Task creation returns
+`201`, successful reads and updates return `200`, invalid input returns
+`400`, and unavailable tasks or categories return `404`.
 
 ### Categories
 
@@ -251,6 +323,22 @@ The tasks API also supports search and filtering by status and priority.
   PATCH    `/api/categories/:id`   Update a category
   DELETE   `/api/categories/:id`   Delete a category
 
+Create a category with a required name, which is trimmed before storage:
+
+``` json
+{ "name": "Work", "color": "#2563eb" }
+```
+
+On creation, an omitted, `null`, or empty color defaults to `#64748b`.
+Nonempty string colors, including non-hex values, are accepted. Whitespace-only
+colors are rejected. PATCH preserves omitted fields and requires a nonempty
+string when color is supplied.
+
+Deleting a category preserves its tasks and clears their category association
+according to the Prisma relation configuration. Category creation returns
+`201`, successful reads, updates, and deletions return `200`, invalid input
+returns `400`, and an unavailable category returns `404`.
+
 Task and category endpoints require a valid JWT access token in the
 request header:
 
@@ -260,27 +348,22 @@ Authorization: Bearer YOUR_TOKEN
 
 ## Development Status
 
-TaskFlow is an ongoing project. The backend core features and initial
-frontend authentication pages have been implemented.
-
 ### Completed
 
--   Backend setup and database connection.
--   User registration and login APIs.
--   JWT authentication and protected API routes.
--   Task and category CRUD operations.
--   Task search and filtering.
--   Initial frontend setup.
--   Login and registration page interfaces.
--   Frontend routing and API service setup.
+-   Backend setup and PostgreSQL integration through Prisma.
+-   Authentication, task, and category APIs with user-scoped access.
+-   JWT identity, authentication, task, and category input validation.
+-   Task search and filtering, partial updates, and category reassignment.
+-   Initial frontend setup, login and registration pages, routing, and API services.
 
-### In Progress
+### Next
 
--   Testing registration and login through the frontend.
--   JWT token storage and authentication state management.
--   Protected frontend routes.
--   Dashboard interface.
--   Connecting task and category management to the frontend.
+-   Verify frontend authentication in the browser.
+-   Align frontend password validation with the backend rules.
+-   Implement token persistence and session restoration.
+-   Add logout and protected frontend routes.
+-   Build the dashboard.
+-   Implement task and category management UI.
 
 ### Planned
 
@@ -289,7 +372,7 @@ frontend authentication pages have been implemented.
 -   Dashboard statistics.
 -   Kanban board.
 -   Calendar view.
--   Responsive interface improvements.
+-   Further responsive interface improvements.
 
 ## Author
 
