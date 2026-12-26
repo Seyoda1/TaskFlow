@@ -4,15 +4,31 @@ const bcrypt = require("bcryptjs");
 const jwt = require("jsonwebtoken");
 
 
+const isValidEmail = (email) => /^[^\s@]+@[^\s@.]+(?:\.[^\s@.]+)+$/.test(email);
+
 // Register Controller
 const register = async (req, res) => {
     try {
-        const { name, email, password } = req.body;
+        const { name: rawName, email: rawEmail, password } = req.body ?? {};
+        const name = typeof rawName === "string" ? rawName.trim() : "";
+        const email = typeof rawEmail === "string" ? rawEmail.trim() : "";
 
         // Check required fields
-        if (!name || !email || !password) {
+        if (!name || !email || typeof password !== "string" || !password) {
             return res.status(400).json({
                 message: "All fields are required"
+            });
+        }
+
+        if (!isValidEmail(email)) {
+            return res.status(400).json({
+                message: "Invalid email format"
+            });
+        }
+
+        if (Array.from(password).length < 8 || Buffer.byteLength(password, "utf8") > 72) {
+            return res.status(400).json({
+                message: "Password must be at least 8 characters and at most 72 UTF-8 bytes"
             });
         }
 
@@ -62,12 +78,19 @@ const register = async (req, res) => {
 // Login Controller
 const login = async (req, res) => {
     try {
-        const { email, password } = req.body;
+        const { email: rawEmail, password } = req.body ?? {};
+        const email = typeof rawEmail === "string" ? rawEmail.trim() : "";
 
         // Check required fields
-        if (!email || !password) {
+        if (!email || typeof password !== "string" || !password) {
             return res.status(400).json({
                 message: "Email and password are required"
+            });
+        }
+
+        if (!isValidEmail(email)) {
+            return res.status(400).json({
+                message: "Invalid email format"
             });
         }
 
