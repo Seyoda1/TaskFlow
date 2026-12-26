@@ -21,6 +21,18 @@ const protect = (req, res, next) => {
             process.env.JWT_SECRET
         );
 
+        if (
+            !decoded ||
+            typeof decoded !== "object" ||
+            Array.isArray(decoded) ||
+            typeof decoded.userId !== "string" ||
+            !decoded.userId.trim()
+        ) {
+            return res.status(401).json({
+                message: "Invalid or expired token"
+            });
+        }
+
         // Store user data in request
         req.user = decoded;
 
