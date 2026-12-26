@@ -3,12 +3,25 @@ const prisma = require("../config/database");
 // Create Category Controller
 const createCategory = async (req, res) => {
     try {
+        if (!req.body || typeof req.body !== "object" || Array.isArray(req.body)) {
+            return res.status(400).json({
+                message: "Invalid request body"
+            });
+        }
+
         const { name, color } = req.body;
 
         // Check category name
-        if (!name || !name.trim()) {
+        if (typeof name !== "string" || !name.trim()) {
             return res.status(400).json({
                 message: "Category name is required"
+            });
+        }
+
+        if (color !== undefined && color !== null &&
+            (typeof color !== "string" || (color !== "" && !color.trim()))) {
+            return res.status(400).json({
+                message: "Invalid category color"
             });
         }
 
@@ -65,7 +78,25 @@ const getCategories = async (req, res) => {
 const updateCategory = async (req, res) => {
     try {
         const { id } = req.params;
+        if (!req.body || typeof req.body !== "object" || Array.isArray(req.body)) {
+            return res.status(400).json({
+                message: "Invalid request body"
+            });
+        }
+
         const { name, color } = req.body;
+
+        if (name !== undefined && (typeof name !== "string" || !name.trim())) {
+            return res.status(400).json({
+                message: "Category name is required"
+            });
+        }
+
+        if (color !== undefined && (typeof color !== "string" || !color.trim())) {
+            return res.status(400).json({
+                message: "Invalid category color"
+            });
+        }
 
         // Check if category exists and belongs to user
         const existingCategory = await prisma.category.findFirst({
@@ -85,7 +116,7 @@ const updateCategory = async (req, res) => {
         const updatedCategory = await prisma.category.update({
             where: { id },
             data: {
-                name,
+                name: name === undefined ? undefined : name.trim(),
                 color
             }
         });
