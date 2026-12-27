@@ -14,6 +14,17 @@ function Register() {
     e.preventDefault();
 
     setError("");
+
+    if (Array.from(password).length < 8) {
+      setError("Password must be at least 8 characters.");
+      return;
+    }
+
+    if (new TextEncoder().encode(password).length > 72) {
+      setError("Password must be at most 72 UTF-8 bytes.");
+      return;
+    }
+
     setLoading(true);
 
     try {
@@ -70,7 +81,7 @@ function Register() {
             value={password}
             onChange={(e) => setPassword(e.target.value)}
             required
-            minLength={6}
+            minLength={8}
           />
 
           {error && <p className="error-message">{error}</p>}
