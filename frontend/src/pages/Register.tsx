@@ -1,9 +1,11 @@
 
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { register } from "../services/auth.service";
-import { Link } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
 
 function Register() {
+  const navigate = useNavigate();
+  const submitting = useRef(false);
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -12,6 +14,7 @@ function Register() {
 
   const handleRegister = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
+    if (submitting.current) return;
 
     setError("");
 
@@ -25,17 +28,20 @@ function Register() {
       return;
     }
 
+    submitting.current = true;
     setLoading(true);
 
     try {
-      const data = await register({ name, email, password });
-
-      console.log("Registration successful:", data);
+      await register({ name, email, password });
+      navigate("/login");
     } catch (error) {
       if (error instanceof Error) {
         setError(error.message);
+      } else {
+        setError("Registration failed. Please try again.");
       }
     } finally {
+      submitting.current = false;
       setLoading(false);
     }
   };

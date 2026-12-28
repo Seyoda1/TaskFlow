@@ -1,9 +1,12 @@
 
-import { useState } from "react";
-import { login } from "../services/auth.service";
-import { Link } from "react-router-dom";
+import { useRef, useState } from "react";
+import { Link, useNavigate } from "react-router-dom";
+import { useAuth } from "../auth/AuthContext";
 
 function Login() {
+  const { login } = useAuth();
+  const navigate = useNavigate();
+  const submitting = useRef(false);
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [error, setError] = useState("");
@@ -11,19 +14,23 @@ function Login() {
 
   const handleLogin = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
+    if (submitting.current) return;
 
     setError("");
+    submitting.current = true;
     setLoading(true);
 
     try {
-      const data = await login({ email, password });
-
-      console.log("Login successful:", data);
+      await login({ email, password });
+      navigate("/dashboard");
     } catch (error) {
       if (error instanceof Error) {
         setError(error.message);
+      } else {
+        setError("Login failed. Please try again.");
       }
     } finally {
+      submitting.current = false;
       setLoading(false);
     }
   };
