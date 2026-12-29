@@ -2,15 +2,16 @@
 
 **Organize Your Tasks. Manage Your Time. Achieve More.**
 
-TaskFlow is a task management project with an implemented backend REST API
-for authentication, tasks, and categories. The initial React frontend
-provides login and registration pages. The dashboard and frontend task
-and category management remain to be built.
+TaskFlow is a full-stack task management application. Its Node.js and
+Express REST API uses PostgreSQL and Prisma for authentication, tasks, and
+categories. The React, TypeScript, and Vite frontend includes a protected
+dashboard connected to the API.
 
-The project is being developed with React, TypeScript, Node.js, Express,
-PostgreSQL, and Prisma. It focuses on building a practical task
-management experience while applying concepts such as REST APIs,
-authentication, database design, and frontend-backend integration.
+Users can sign in with JWT authentication, log out, and view their real
+tasks and dashboard statistics. The dashboard supports multiple task drafts,
+editing, deletion, and task status, priority, due date, and category
+assignment. Light and Dark Mode preferences persist across visits, and the
+dashboard layout adapts to smaller screens.
 
 ## The Problem
 
@@ -41,8 +42,9 @@ personal or work-related tasks, including:
 -   Small teams or collaborators who need a basic task organization
     tool. Team collaboration features are not implemented yet.
 
-TaskFlow is currently under development. The current implementation
-focuses on the backend and the initial authentication pages.
+TaskFlow is currently under development. The backend and dashboard support
+personal task management. Category management and additional productivity
+features are still being developed.
 
 ## Technologies
 
@@ -86,47 +88,78 @@ focuses on the backend and the initial authentication pages.
 
 ### Frontend
 
--   React, TypeScript, Vite, and React Router setup.
--   Login and registration forms with navigation, loading states, and errors.
--   API and authentication services wire the forms to the backend endpoints.
+-   React, TypeScript, Vite, and React Router.
+-   Login and registration forms with validation, loading states, and errors.
+-   JWT session restoration, logout, and protected dashboard routing.
+    The authentication token is kept in `sessionStorage`.
+-   Dashboard statistics calculated from real tasks, including completed,
+    pending, and overdue counts.
+-   Task cards showing status, priority, due date, and category when available.
+-   Multiple task drafts submitted sequentially, with feedback for partial
+    failures. Tasks can be edited, and deletion requires confirmation.
+-   Category selection when editing a task. The category API is implemented;
+    a standalone category management interface is still pending.
+-   Responsive sidebar and Navbar, Light/Dark Mode, and a theme preference
+    saved in `localStorage`.
 
-Token persistence, session restoration, logout, protected routes, and the
-dashboard are not yet implemented. Task and category management are
-currently available through the API. Browser end-to-end verification remains
-pending. The registration form's minimum password length still needs alignment
-with the backend policy.
+Task search and filtering are available through the backend API. Dashboard
+search and filter controls are still pending. Browser QA and live
+end-to-end integration testing remain unconfirmed.
 
 ## Project Structure
 
 ``` text
 TaskFlow/
-├── backend/
-│   ├── prisma/
-│   │   ├── migrations/
-│   │   └── schema.prisma
-│   ├── src/
-│   │   ├── config/
-│   │   ├── controllers/
-│   │   ├── middlewares/
-│   │   ├── routes/
-│   │   ├── app.js
-│   │   └── server.js
-│   ├── package.json
-│   └── prisma.config.ts
-├── frontend/
-│   ├── public/
-│   ├── src/
-│   │   ├── pages/
-│   │   │   ├── Login.tsx
-│   │   │   └── Register.tsx
-│   │   ├── services/
-│   │   │   ├── api.ts
-│   │   │   └── auth.service.ts
-│   │   ├── App.tsx
-│   │   └── main.tsx
-│   ├── vite.config.ts
-│   └── package.json
-└── README.md
+|-- backend/
+|   |-- prisma/
+|   |   |-- migrations/
+|   |   |   |-- 20261217211631_init/migration.sql
+|   |   |   `-- migration_lock.toml
+|   |   `-- schema.prisma
+|   |-- src/
+|   |   |-- config/database.js
+|   |   |-- controllers/
+|   |   |   |-- auth.controller.js
+|   |   |   |-- category.controller.js
+|   |   |   `-- task.controller.js
+|   |   |-- middlewares/auth.middleware.js
+|   |   |-- routes/
+|   |   |   |-- auth.routes.js
+|   |   |   |-- category.routes.js
+|   |   |   `-- task.routes.js
+|   |   |-- app.js
+|   |   `-- server.js
+|   |-- package.json
+|   `-- prisma.config.ts
+|-- frontend/
+|   |-- public/
+|   |-- src/
+|   |   |-- assets/
+|   |   |-- auth/AuthContext.tsx
+|   |   |-- components/
+|   |   |   |-- Navbar.tsx
+|   |   |   |-- ProtectedRoute.tsx
+|   |   |   |-- Sidebar.tsx
+|   |   |   `-- TaskEditForm.tsx
+|   |   |-- layouts/DashboardLayout.tsx
+|   |   |-- pages/
+|   |   |   |-- Dashboard.tsx
+|   |   |   |-- Login.tsx
+|   |   |   `-- Register.tsx
+|   |   |-- services/
+|   |   |   |-- api.ts
+|   |   |   |-- auth.service.ts
+|   |   |   `-- task.service.ts
+|   |   |-- styles/DashboardLayout.css
+|   |   |-- App.css
+|   |   |-- App.tsx
+|   |   |-- index.css
+|   |   `-- main.tsx
+|   |-- index.html
+|   |-- package.json
+|   |-- tsconfig.json
+|   `-- vite.config.ts
+`-- README.md
 ```
 
 ## Getting Started
@@ -309,7 +342,11 @@ To clear a due date and category association explicitly, send
 { "dueDate": null, "categoryId": null }
 ```
 
-Supplied due dates must be valid ISO date or timestamp strings. Category IDs
+Supplied due dates must be valid calendar dates in `YYYY-MM-DD` format.
+Timestamps are rejected. Dates are stored at UTC midnight using the existing
+DateTime field and returned as ISO timestamps. For example, `2026-05-01`
+is returned as `2026-05-01T00:00:00.000Z`. Omit `dueDate` on PATCH to preserve
+it, or send `null` to clear it. Category IDs
 must refer to the authenticated user's categories. Task creation returns
 `201`, successful reads and updates return `200`, invalid input returns
 `400`, and unavailable tasks or categories return `404`.
@@ -350,29 +387,40 @@ Authorization: Bearer YOUR_TOKEN
 
 ### Completed
 
--   Backend setup and PostgreSQL integration through Prisma.
--   Authentication, task, and category APIs with user-scoped access.
--   JWT identity, authentication, task, and category input validation.
--   Task search and filtering, partial updates, and category reassignment.
--   Initial frontend setup, login and registration pages, routing, and API services.
+**Backend**
+
+-   PostgreSQL integration through Prisma and user-scoped authentication,
+    task, and category APIs.
+-   JWT identity, registration, login, task, and category input validation.
+-   Task search and filtering, partial updates, category reassignment, and
+    date-only due dates.
+
+**Frontend**
+
+-   Login and registration, password validation, session restoration, logout,
+    and protected routes.
+-   Real task data, dashboard statistics, task cards, and multiple-draft
+    creation, editing, and deletion.
+-   Category selection during task editing, responsive layout, and persistent
+    Light/Dark Mode.
 
 ### Next
 
--   Verify frontend authentication in the browser.
--   Align frontend password validation with the backend rules.
--   Implement token persistence and session restoration.
--   Add logout and protected frontend routes.
--   Build the dashboard.
--   Implement task and category management UI.
+-   Arabic/English language switching with complete RTL/LTR support.
+-   Further theme refinement.
+-   Frontend task search and filtering.
+-   Task card improvements and quick completion.
+-   Delayed deletion with Undo.
+-   Category management interface.
+-   Responsive Sidebar improvements.
+-   Dashboard overview improvements.
+-   Keyboard shortcuts.
+-   Final QA and regression testing, including browser and live API integration.
 
-### Planned
+### Possible Future Enhancements
 
--   Arabic and English language support.
--   Dark and light themes.
--   Dashboard statistics.
 -   Kanban board.
 -   Calendar view.
--   Further responsive interface improvements.
 
 ## Author
 
