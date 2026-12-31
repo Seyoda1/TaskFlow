@@ -45,13 +45,23 @@ function TaskEditForm({ task, busy, onSave, onCancel }: TaskEditFormProps) {
       setError("Task title is required.");
       return;
     }
+    const changes: UpdateTaskData = {};
+    if (title.trim() !== task.title.trim()) changes.title = title.trim();
+    if (description !== (task.description ?? "")) changes.description = description || null;
+    if (status !== task.status) changes.status = status;
+    if (priority !== task.priority) changes.priority = priority;
+    if (dueDate !== (task.dueDate?.slice(0, 10) ?? "")) changes.dueDate = dueDate || null;
+    if (categoryId !== (task.categoryId ?? "")) changes.categoryId = categoryId || null;
+
+    if (Object.keys(changes).length === 0) {
+      onCancel();
+      return;
+    }
+
     submitting.current = true;
     setError(null);
     try {
-      await onSave({
-        title: title.trim(), description: description || null, status, priority, dueDate: dueDate || null,
-        ...(categoryId !== (task.categoryId ?? "") && { categoryId: categoryId || null }),
-      });
+      await onSave(changes);
     } catch (cause) {
       setError(cause instanceof ApiError ? cause.message : "Unable to confirm the update. Refresh and check the task before retrying.");
     } finally {

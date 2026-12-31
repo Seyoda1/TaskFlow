@@ -31,6 +31,7 @@ interface TasksResponse {
 }
 
 export interface CreateTaskData {
+  id?: string;
   title: string;
   description?: string;
   priority: TaskPriority;
@@ -38,11 +39,11 @@ export interface CreateTaskData {
 }
 
 export interface UpdateTaskData {
-  title: string;
-  description: string | null;
-  status: TaskStatus;
-  priority: TaskPriority;
-  dueDate: string | null;
+  title?: string;
+  description?: string | null;
+  status?: TaskStatus;
+  priority?: TaskPriority;
+  dueDate?: string | null;
   categoryId?: string | null;
 }
 

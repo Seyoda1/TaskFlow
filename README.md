@@ -81,8 +81,11 @@ features are still being developed.
 -   User-scoped task and category CRUD using PostgreSQL and Prisma.
 -   Task input and due-date validation, descriptions, priorities
     (`LOW`, `MEDIUM`, `HIGH`), and statuses (`TODO`, `IN_PROGRESS`, `DONE`).
--   Task PATCH preserves omitted fields. Send `null` for `dueDate` or
-    `categoryId` to clear it. Categories can be assigned, reassigned, or removed.
+-   Task PATCH preserves omitted fields. Send `null` for `description`,
+    `dueDate`, or `categoryId` to clear it. Categories can be assigned,
+    reassigned, or removed.
+-   Task creation accepts an optional UUID and returns the existing owned
+    task on a repeated ID, preventing duplicate inserts while it exists.
 -   Case-insensitive partial title search and filtering by status and priority.
 -   Category name and color validation.
 
@@ -92,11 +95,15 @@ features are still being developed.
 -   Login and registration forms with validation, loading states, and errors.
 -   JWT session restoration, logout, and protected dashboard routing.
     The authentication token is kept in `sessionStorage`.
+-   Temporary session verification failures offer Retry or Go to Login
+    without clearing the stored token. An invalid or expired token is cleared.
 -   Dashboard statistics calculated from real tasks, including completed,
     pending, and overdue counts.
 -   Task cards showing status, priority, due date, and category when available.
 -   Multiple task drafts submitted sequentially, with feedback for partial
     failures. Tasks can be edited, and deletion requires confirmation.
+-   Task edits submit only changed fields. Creation retries reuse the draft's
+    UUID and original payload.
 -   Category selection when editing a task. The category API is implemented;
     a standalone category management interface is still pending.
 -   Responsive sidebar and Navbar, Light/Dark Mode, and a theme preference
@@ -311,6 +318,13 @@ for incorrect credentials. `/api/auth/me` returns the verified token payload.
 New tasks default to `TODO`. The create endpoint ignores a client-supplied
 `status`; use PATCH to change it after creation.
 
+For retryable creation, the client can supply a UUID as `id`. A new task
+returns `201`; a repeated ID owned by the same user returns the existing task
+with `200` without updating it. An ID owned by another user returns `409`,
+and an invalid UUID returns `400`. Clients may omit `id` to let Prisma generate
+it. Reuse the same ID and payload for an uncertain request. If the original
+task has been deleted, retrying can create it again.
+
 The tasks API supports case-insensitive partial title search and filtering:
 
 ``` text
@@ -394,6 +408,7 @@ Authorization: Bearer YOUR_TOKEN
 -   JWT identity, registration, login, task, and category input validation.
 -   Task search and filtering, partial updates, category reassignment, and
     date-only due dates.
+-   Optional client-generated task IDs and safe replay of existing tasks.
 
 **Frontend**
 
@@ -403,6 +418,8 @@ Authorization: Bearer YOUR_TOKEN
     creation, editing, and deletion.
 -   Category selection during task editing, responsive layout, and persistent
     Light/Dark Mode.
+-   Changed-field-only task edits, stable draft IDs for creation retries, and
+    recoverable session verification with an explicit Retry action.
 
 ### Next
 
@@ -415,7 +432,8 @@ Authorization: Bearer YOUR_TOKEN
 -   Responsive Sidebar improvements.
 -   Dashboard overview improvements.
 -   Keyboard shortcuts.
--   Final QA and regression testing, including browser and live API integration.
+-   Final QA and regression testing, including browser, live API integration,
+    and PostgreSQL concurrency checks.
 
 ### Possible Future Enhancements
 

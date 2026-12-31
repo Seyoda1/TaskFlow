@@ -2,6 +2,16 @@ const prisma = require("../config/database");
 
 const isValidPriority = (value) => ["LOW", "MEDIUM", "HIGH"].includes(value);
 const isValidStatus = (value) => ["TODO", "IN_PROGRESS", "DONE"].includes(value);
+const isValidTaskId = (value) => typeof value === "string" && value.length === 36 &&
+    /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(value);
+
+// A replay returns the current task without changing any of its fields.
+const respondToExistingTask = (res, task, userId) => {
+    if (task.userId !== userId) {
+        return res.status(409).json({ message: "Task ID already in use" });
+    }
+    return res.status(200).json({ message: "Task already created", task });
+};
 
 // Create Task Controller
 const createTask = async (req, res) => {
@@ -12,7 +22,12 @@ const createTask = async (req, res) => {
             });
         }
 
-        const { title, description, priority, dueDate, categoryId } = req.body;
+        const { id, title, description, priority, dueDate, categoryId } = req.body;
+
+        if (id !== undefined && !isValidTaskId(id)) {
+            return res.status(400).json({ message: "Invalid task ID" });
+        }
+        const taskId = id === undefined ? undefined : id.toLowerCase();
 
         // Check title
         if (typeof title !== "string" || !title.trim()) {
@@ -46,6 +61,12 @@ const createTask = async (req, res) => {
             });
         }
 
+        // Check replays before validating the category, which may have since changed.
+        if (taskId) {
+            const existingTask = await prisma.task.findUnique({ where: { id: taskId } });
+            if (existingTask) return respondToExistingTask(res, existingTask, req.user.userId);
+        }
+
         // Check if category belongs to logged-in user
         if (categoryId) {
             const category = await prisma.category.findFirst({
@@ -63,18 +84,32 @@ const createTask = async (req, res) => {
         }
 
         // Create task
-        const task = await prisma.task.create({
-            data: {
-                title: title.trim(),
-                description,
-                priority,
-                dueDate: dueDate ? new Date(`${dueDate}T00:00:00.000Z`) : null,
-                categoryId: categoryId || null,
+        let task;
+        try {
+            task = await prisma.task.create({
+                data: {
+                    ...(taskId && { id: taskId }),
+                    title: title.trim(),
+                    description,
+                    priority,
+                    dueDate: dueDate ? new Date(`${dueDate}T00:00:00.000Z`) : null,
+                    categoryId: categoryId || null,
 
-                // Link task to logged-in user
-                userId: req.user.userId
+                    // Link task to logged-in user
+                    userId: req.user.userId
+                }
+            });
+        } catch (error) {
+            // A concurrent request may have inserted the same primary key.
+            const target = error.meta?.target;
+            const idConflict = (Array.isArray(target) && target.length === 1 && target[0] === "id") ||
+                target === "Task_pkey" || target === "id";
+            if (taskId && error.code === "P2002" && idConflict) {
+                const existingTask = await prisma.task.findUnique({ where: { id: taskId } });
+                if (existingTask) return respondToExistingTask(res, existingTask, req.user.userId);
             }
-        });
+            throw error;
+        }
 
         res.status(201).json({
             message: "Task created successfully",

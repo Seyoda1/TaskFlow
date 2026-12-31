@@ -6,7 +6,7 @@ import type { Task, TaskPriority, TaskStatus, UpdateTaskData } from "../services
 import TaskEditForm from "../components/TaskEditForm";
 
 interface TaskDraft {
-  id: number;
+  id: string;
   title: string;
   description: string;
   priority: TaskPriority;
@@ -40,6 +40,16 @@ function localDateKey(date: Date) {
   return `${date.getFullYear()}-${month}-${day}`;
 }
 
+function createDraftId() {
+  if (typeof crypto.randomUUID === "function") return crypto.randomUUID();
+  // getRandomValues also works in contexts where randomUUID is unavailable.
+  const bytes = crypto.getRandomValues(new Uint8Array(16));
+  bytes[6] = (bytes[6] & 0x0f) | 0x40;
+  bytes[8] = (bytes[8] & 0x3f) | 0x80;
+  const hex = Array.from(bytes, (byte) => byte.toString(16).padStart(2, "0")).join("");
+  return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`;
+}
+
 function Dashboard() {
   const [tasks, setTasks] = useState<Task[]>([]);
   const [loading, setLoading] = useState(true);
@@ -59,7 +69,6 @@ function Dashboard() {
   const [deleteError, setDeleteError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-  const nextDraftId = useRef(0);
   const submitting = useRef(false);
   const titleInput = useRef<HTMLInputElement>(null);
   const createButton = useRef<HTMLButtonElement>(null);
@@ -132,7 +141,7 @@ function Dashboard() {
   const hasCurrentDraft = () => !!(title.trim() || description || priority !== "MEDIUM" || dueDate);
 
   const makeDraft = (): TaskDraft => ({
-    id: nextDraftId.current++,
+    id: createDraftId(),
     title: title.trim(),
     description,
     priority,
@@ -189,13 +198,14 @@ function Dashboard() {
       for (const draft of ready) {
         try {
           const task = await createTask({
+            id: draft.id,
             title: draft.title,
             ...(draft.description && { description: draft.description }),
             priority: draft.priority,
             ...(draft.dueDate && { dueDate: draft.dueDate }),
           });
           saved++;
-          setTasks((current) => [task, ...current]);
+          setTasks((current) => [task, ...current.filter((item) => item.id !== task.id)]);
           setDrafts((current) => current.filter((item) => item.id !== draft.id));
         } catch (cause) {
           const rejected = cause instanceof ApiError && cause.status >= 400 && cause.status < 500 && cause.status !== 408;

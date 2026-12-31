@@ -23,6 +23,7 @@ interface AuthContextValue {
   user: SessionUser | null;
   isAuthenticated: boolean;
   isLoading: boolean;
+  sessionVerificationFailed: boolean;
   error: string | null;
   login: (credentials: LoginData) => Promise<void>;
   logout: () => void;
@@ -34,6 +35,7 @@ const AuthContext = createContext<AuthContextValue | undefined>(undefined);
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<SessionUser | null>(null);
   const [isLoading, setIsLoading] = useState(true);
+  const [sessionVerificationFailed, setSessionVerificationFailed] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const generation = useRef(0);
   const verification = useRef<{
@@ -45,6 +47,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     const current = ++generation.current;
     setIsLoading(true);
     setUser(null);
+    setSessionVerificationFailed(false);
     setError(null);
 
     let token: string | null;
@@ -56,7 +59,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         return;
       }
     } catch {
-      setError("Session storage is unavailable. Please sign in again.");
+      setSessionVerificationFailed(true);
       setIsLoading(false);
       return;
     }
@@ -74,9 +77,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         throw new Error("Invalid session response");
       }
       setUser({ id: response.user.userId });
+      setSessionVerificationFailed(false);
     } catch (cause) {
       if (current !== generation.current) return;
       if (cause instanceof ApiError && cause.status === 401) {
+        setUser(null);
         try {
           sessionStorage.removeItem(TOKEN_KEY);
           setError("Your session has expired. Please sign in again.");
@@ -84,9 +89,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           setError("Unable to clear the stored session. Check browser storage settings.");
         }
       } else {
-        setError(
-          "Unable to verify your session. Check your connection and retry."
-        );
+        setSessionVerificationFailed(true);
       }
     } finally {
       if (verification.current === pending) verification.current = null;
@@ -104,6 +107,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const login = useCallback(async (credentials: LoginData) => {
     const current = ++generation.current;
     setIsLoading(true);
+    setSessionVerificationFailed(false);
     setError(null);
     setUser(null);
     try {
@@ -138,6 +142,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     verification.current = null;
     setUser(null);
     setIsLoading(false);
+    setSessionVerificationFailed(false);
     setError(null);
     try {
       sessionStorage.removeItem(TOKEN_KEY);
@@ -152,6 +157,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         user,
         isAuthenticated: user !== null,
         isLoading,
+        sessionVerificationFailed,
         error,
         login,
         logout,
